@@ -46,17 +46,18 @@ interface ProfileSelectorProps {
 export default function ProfileSelector({ selected, onChange }: ProfileSelectorProps) {
   return (
     <div className="space-y-3">
-      <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">Choose scan depth:</p>
+      <p className="text-sm font-semibold text-slate-700">Choose scan depth:</p>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {profiles.map((p) => (
           <button
             key={p.id}
             type="button"
             onClick={() => onChange(p.id)}
+            aria-pressed={selected === p.id}
             className={`relative flex flex-col items-center text-center gap-2 p-4 rounded-xl border-2 transition-all cursor-pointer ${
               selected === p.id
                 ? 'border-primary bg-primary/5 shadow-md'
-                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-slate-300 dark:hover:border-slate-600'
+                : 'border-slate-200 bg-white hover:border-slate-300'
             }`}
           >
             {p.recommended && (
@@ -64,19 +65,19 @@ export default function ProfileSelector({ selected, onChange }: ProfileSelectorP
                 Recommended
               </span>
             )}
-            <span className={`material-symbols-outlined text-2xl ${selected === p.id ? 'text-primary' : 'text-slate-500 dark:text-slate-400'}`}>
+            <span className={`material-symbols-outlined text-2xl ${selected === p.id ? 'text-primary' : 'text-slate-500'}`}>
               {p.icon}
             </span>
             <div>
-              <p className={`font-bold text-sm ${selected === p.id ? 'text-primary' : 'text-slate-900 dark:text-slate-100'}`}>
+              <p className={`font-bold text-sm ${selected === p.id ? 'text-primary' : 'text-slate-900'}`}>
                 {p.title}
               </p>
               {p.subtitle && (
-                <p className="text-xs text-slate-500 dark:text-slate-400">{p.subtitle}</p>
+                <p className="text-xs text-slate-500">{p.subtitle}</p>
               )}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">{p.description}</p>
-            <p className="text-xs font-medium text-slate-400 dark:text-slate-500">{p.duration}</p>
+            <p className="text-xs text-slate-500">{p.description}</p>
+            <p className="text-xs font-medium text-slate-400">{p.duration}</p>
           </button>
         ))}
       </div>

@@ -32,7 +32,7 @@ export default function Badge({
       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${variantClasses[variant]} ${className}`}
     >
       {icon && (
-        <span className="material-symbols-outlined text-xs">{icon}</span>
+        <span className="material-symbols-outlined text-xs" aria-hidden="true">{icon}</span>
       )}
       {children}
     </span>

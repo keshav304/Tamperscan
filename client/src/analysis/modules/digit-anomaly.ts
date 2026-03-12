@@ -92,13 +92,16 @@ export class DigitAnomalyModule implements DetectionModule {
           const digitMatches = word.text.match(/\d{2,}/g);
           if (!digitMatches) continue;
 
+          let searchStart = 0;
           for (const digitStr of digitMatches) {
             // Build character-level bounding boxes
             const charBBoxes: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
 
             if (word.symbols && word.symbols.length > 0) {
               // Use actual symbol-level bounding boxes from OCR
-              const digitStart = word.text.indexOf(digitStr);
+              const digitStart = word.text.indexOf(digitStr, searchStart);
+              if (digitStart === -1) continue;
+              searchStart = digitStart + digitStr.length;
               for (let i = 0; i < digitStr.length; i++) {
                 const symIdx = digitStart + i;
                 if (symIdx < word.symbols.length) {
@@ -108,7 +111,9 @@ export class DigitAnomalyModule implements DetectionModule {
             } else {
               // Estimate character bboxes from word bbox
               const charWidth = (word.bbox.x1 - word.bbox.x0) / word.text.length;
-              const digitStart = word.text.indexOf(digitStr);
+              const digitStart = word.text.indexOf(digitStr, searchStart);
+              if (digitStart === -1) continue;
+              searchStart = digitStart + digitStr.length;
               for (let i = 0; i < digitStr.length; i++) {
                 charBBoxes.push({
                   x0: word.bbox.x0 + (digitStart + i) * charWidth,

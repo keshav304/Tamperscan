@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { appConfig } from '../config';
 
 const router = Router();
 
@@ -11,13 +12,7 @@ router.get('/health', (_req: Request, res: Response) => {
 });
 
 router.get('/config', (_req: Request, res: Response) => {
-  res.json({
-    appName: 'TamperScan',
-    version: '1.0.0',
-    maxFileSize: 50 * 1024 * 1024, // 50 MB
-    maxPageCount: 200,
-    supportedProfiles: ['quick', 'standard', 'deep'],
-  });
+  res.json(appConfig);
 });
 
 export default router;

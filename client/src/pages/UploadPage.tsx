@@ -72,7 +72,7 @@ export default function UploadPage() {
     try {
       // Set file and profile in store
       store.setFile(file);
-      store.setFileInfo({ name: file.name, size: file.size, pageCount: 0 });
+      store.setFileInfo({ name: file.name, size: file.size, pageCount: pageCount ?? 0 });
       store.setProfile(profile);
       store.setStatus('detecting-capabilities');
 

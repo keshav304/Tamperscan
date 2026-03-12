@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import PageCanvas from './PageCanvas';
 import OverlayLayer from './OverlayLayer';
 import RegionTooltip from './RegionTooltip';
@@ -25,19 +25,29 @@ export default function PDFViewer({
   initialPage = 1,
   overlayTypes,
 }: PDFViewerProps) {
-  const [currentPage, setCurrentPage] = useState(initialPage);
+  const [currentPage, setCurrentPage] = useState(Math.max(1, Math.min(initialPage, pageCount || 1)));
   const [zoom, setZoom] = useState(100);
   const [overlaysEnabled, setOverlaysEnabled] = useState(true);
   const [selectedRegion, setSelectedRegion] = useState<SelectedRegion | null>(null);
 
+  // Re-clamp currentPage when pageCount or initialPage changes
+  useEffect(() => {
+    setCurrentPage((prev) => {
+      const max = pageCount || 1;
+      if (prev > max) return max;
+      if (prev < 1) return 1;
+      return prev;
+    });
+  }, [pageCount, initialPage]);
+
   // Filter overlays for current page
-  const pageOverlays = overlays.filter((o) => o.page === currentPage);
+  const pageOverlays = useMemo(() => overlays.filter((o) => o.page === currentPage), [overlays, currentPage]);
 
   // Available overlay types
-  const availableTypes = overlayTypes ?? [...new Set(overlays.map((o) => o.type))];
+  const availableTypes = useMemo(() => overlayTypes ?? [...new Set(overlays.map((o) => o.type))], [overlayTypes, overlays]);
 
   // Get findings for current page
-  const pageFindings = findings.filter((f) => f.page === currentPage);
+  const pageFindings = useMemo(() => findings.filter((f) => f.page === currentPage), [findings, currentPage]);
 
   const handlePrevPage = useCallback(() => {
     setCurrentPage((p) => Math.max(1, p - 1));
@@ -58,7 +68,7 @@ export default function PDFViewer({
   }, []);
 
   const handleRegionClick = useCallback(
-    (region: BoundingBox, event: React.MouseEvent) => {
+    (region: BoundingBox, event: React.MouseEvent | React.KeyboardEvent) => {
       // Find the closest finding for this region
       const matchingFinding = pageFindings.find(
         (f) =>
@@ -69,17 +79,20 @@ export default function PDFViewer({
 
       if (matchingFinding) {
         const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+        const scale = zoom / 100;
+        const clientX = 'clientX' in event ? event.clientX : rect.left;
+        const clientY = 'clientY' in event ? event.clientY : rect.top;
         setSelectedRegion({
           region,
           finding: matchingFinding,
           position: {
-            x: event.clientX - rect.left,
-            y: event.clientY - rect.top,
+            x: (clientX - rect.left) / scale,
+            y: (clientY - rect.top) / scale,
           },
         });
       }
     },
-    [pageFindings]
+    [pageFindings, zoom]
   );
 
   const handleDismissTooltip = useCallback(() => {
@@ -98,7 +111,7 @@ export default function PDFViewer({
         <div className="flex items-center gap-2">
           <button
             onClick={handleZoomOut}
-            className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 transition-colors"
+            className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 disabled:opacity-30 transition-colors"
             aria-label="Zoom out"
             disabled={zoom <= 50}
           >
@@ -109,7 +122,7 @@ export default function PDFViewer({
           </span>
           <button
             onClick={handleZoomIn}
-            className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 transition-colors"
+            className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 disabled:opacity-30 transition-colors"
             aria-label="Zoom in"
             disabled={zoom >= 200}
           >
@@ -230,40 +243,28 @@ export default function PDFViewer({
   );
 }
 
+const OVERLAY_COLORS: Record<string, string> = {
+  ela: 'bg-red-500',
+  noise: 'bg-purple-500',
+  ocr: 'bg-orange-500',
+  layout: 'bg-blue-500',
+  bbox: 'bg-cyan-500',
+  clone: 'bg-pink-500',
+};
+
+const OVERLAY_LABELS: Record<string, string> = {
+  ela: 'ELA Heatmap',
+  noise: 'Noise Map',
+  ocr: 'OCR Mismatch',
+  layout: 'Layout Anomaly',
+  bbox: 'BBox Check',
+  clone: 'Clone Detection',
+};
+
 function getOverlayColor(type: string): string {
-  switch (type) {
-    case 'ela':
-      return 'bg-red-500';
-    case 'noise':
-      return 'bg-purple-500';
-    case 'ocr':
-      return 'bg-orange-500';
-    case 'layout':
-      return 'bg-blue-500';
-    case 'bbox':
-      return 'bg-cyan-500';
-    case 'clone':
-      return 'bg-pink-500';
-    default:
-      return 'bg-slate-500';
-  }
+  return OVERLAY_COLORS[type] ?? 'bg-slate-500';
 }
 
 function getOverlayLabel(type: string): string {
-  switch (type) {
-    case 'ela':
-      return 'ELA Heatmap';
-    case 'noise':
-      return 'Noise Map';
-    case 'ocr':
-      return 'OCR Mismatch';
-    case 'layout':
-      return 'Layout Anomaly';
-    case 'bbox':
-      return 'BBox Check';
-    case 'clone':
-      return 'Clone Detection';
-    default:
-      return type;
-  }
+  return OVERLAY_LABELS[type] ?? type;
 }

@@ -114,10 +114,12 @@ export class MLDetectionModule implements DetectionModule {
       const cachedBlob = await getCachedModel(MODEL_URL, 'v1');
       if (cachedBlob) {
         try {
-          // Load from cached blob — requires converting back to model artifacts
-          // For simplicity, we'll try to load from URL anyway but the cache
-          // saves the model weights for offline use
-          model = await tfLib.loadLayersModel(MODEL_URL);
+          const blobUrl = URL.createObjectURL(new Blob([cachedBlob], { type: 'application/json' }));
+          try {
+            model = await tfLib.loadLayersModel(blobUrl);
+          } finally {
+            URL.revokeObjectURL(blobUrl);
+          }
         } catch {
           model = null;
         }
@@ -126,9 +128,17 @@ export class MLDetectionModule implements DetectionModule {
       if (!model) {
         try {
           model = await tfLib.loadLayersModel(MODEL_URL);
-          // Cache for future use
-          const modelBlob = new Blob(['model-cached'], { type: 'application/json' });
-          await cacheModel(MODEL_URL, await modelBlob.arrayBuffer(), 'v1');
+          // Cache actual model artifacts via save handler
+          await model.save(tfLib.io.withSaveHandler(async (artifacts) => {
+            const weightData = artifacts.weightData;
+            if (weightData) {
+              const buffer = Array.isArray(weightData)
+                ? weightData[0] as ArrayBuffer
+                : weightData as ArrayBuffer;
+              await cacheModel(MODEL_URL, buffer, 'v1');
+            }
+            return { modelArtifactsInfo: { dateSaved: new Date(), modelTopologyType: 'JSON' } };
+          }));
         } catch {
           // Model not available — this is expected until a model is deployed
           return {
@@ -172,38 +182,46 @@ export class MLDetectionModule implements DetectionModule {
       let totalScore = 0;
       let pagesProcessed = 0;
 
-      for (const pageCanvas of renderedPages) {
-        if (input.signal?.aborted) break;
+      try {
+        for (const pageCanvas of renderedPages) {
+          if (input.signal?.aborted) break;
 
-        // Convert canvas to 224×224×3 tensor (standard CNN input size)
-        const tensor = tfLib.tidy(() => {
-          const imageTensor = tfLib.browser.fromPixels(pageCanvas);
-          const resized = tfLib.image.resizeBilinear(imageTensor, [224, 224]);
-          const normalized = resized.div(255.0);
-          return normalized.expandDims(0); // Add batch dimension [1, 224, 224, 3]
-        });
+          // Convert canvas to 224×224×3 tensor (standard CNN input size)
+          const tensor = tfLib.tidy(() => {
+            const imageTensor = tfLib.browser.fromPixels(pageCanvas);
+            const resized = tfLib.image.resizeBilinear(imageTensor, [224, 224]);
+            const normalized = resized.div(255.0);
+            return normalized.expandDims(0); // Add batch dimension [1, 224, 224, 3]
+          });
 
-        try {
-          const prediction = model.predict(tensor) as import('@tensorflow/tfjs').Tensor;
-          const data = await prediction.data();
-          const tamperProbability = data[0] ?? 0;
+          try {
+            const prediction = model.predict(tensor) as import('@tensorflow/tfjs').Tensor;
+            try {
+              const data = await prediction.data();
+              const tamperProbability = data[0] ?? 0;
 
-          totalScore += tamperProbability;
-          pagesProcessed++;
+              totalScore += tamperProbability;
+              pagesProcessed++;
 
-          if (tamperProbability > 0.5) {
-            findings.push({
-              severity: tamperProbability > 0.8 ? 'high' : 'medium',
-              title: `ML: suspicious content detected`,
-              page: pageCanvas.dataset?.pageNum ? parseInt(pageCanvas.dataset.pageNum) : undefined,
-              userExplanation: `The deep learning model detected patterns consistent with document tampering (${(tamperProbability * 100).toFixed(0)}% confidence).`,
-              technicalExplanation: `CNN output: ${tamperProbability.toFixed(4)}. Input: 224×224×3 normalized. Backend: ${backendName}.`,
-            });
+              if (tamperProbability > 0.5) {
+                findings.push({
+                  severity: tamperProbability > 0.8 ? 'high' : 'medium',
+                  title: `ML: suspicious content detected`,
+                  page: pageCanvas.dataset?.pageNum ? parseInt(pageCanvas.dataset.pageNum) : undefined,
+                  userExplanation: `The deep learning model detected patterns consistent with document tampering (${(tamperProbability * 100).toFixed(0)}% confidence).`,
+                  technicalExplanation: `CNN output: ${tamperProbability.toFixed(4)}. Input: 224×224×3 normalized. Backend: ${backendName}.`,
+                });
+              }
+            } finally {
+              prediction.dispose();
+            }
+          } finally {
+            tensor.dispose();
           }
-
-          prediction.dispose();
-        } finally {
-          tensor.dispose();
+        }
+      } finally {
+        if (model && typeof model.dispose === 'function') {
+          model.dispose();
         }
       }
 
@@ -217,8 +235,6 @@ export class MLDetectionModule implements DetectionModule {
           technicalExplanation: `Processed ${pagesProcessed} pages. Average tampering probability: ${avgScore.toFixed(4)}. Backend: ${backendName}.`,
         });
       }
-
-      model.dispose();
 
       return {
         moduleId: this.id,

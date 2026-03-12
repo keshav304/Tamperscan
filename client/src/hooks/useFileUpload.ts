@@ -34,6 +34,9 @@ export function useFileUpload(): UseFileUploadReturn {
         setError(result.error ?? 'Invalid file');
         setFile(null);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'File validation failed');
+      setFile(null);
     } finally {
       setIsValidating(false);
     }

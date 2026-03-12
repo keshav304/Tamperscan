@@ -51,7 +51,7 @@ export class TaskQueueScheduler {
   private paused = false;
   private cancelled = false;
   private processing = false;
-  private resolveIdle: (() => void) | null = null;
+  private idleResolvers: Array<() => void> = [];
 
   constructor(capabilities: DeviceCapabilities, pageCount?: number) {
     const cores = capabilities.hardwareConcurrency;
@@ -190,29 +190,36 @@ export class TaskQueueScheduler {
   async waitForIdle(): Promise<void> {
     if (this.queue.length === 0 && this.running.size === 0) return;
     return new Promise<void>((resolve) => {
-      this.resolveIdle = resolve;
+      this.idleResolvers.push(resolve);
     });
   }
 
   private checkIdle(): void {
-    if (this.queue.length === 0 && this.running.size === 0 && this.resolveIdle) {
-      this.resolveIdle();
-      this.resolveIdle = null;
+    if (this.queue.length === 0 && this.running.size === 0 && this.idleResolvers.length > 0) {
+      for (const resolve of this.idleResolvers) {
+        resolve();
+      }
+      this.idleResolvers = [];
     }
   }
 
   private processNext(): void {
     if (this.paused || this.cancelled || this.processing) return;
 
-    while (
-      this.queue.length > 0 &&
-      this.running.size < this.maxConcurrent &&
-      !this.paused &&
-      !this.cancelled
-    ) {
-      const task = this.queue.shift();
-      if (!task) break;
-      this.runTask(task);
+    this.processing = true;
+    try {
+      while (
+        this.queue.length > 0 &&
+        this.running.size < this.maxConcurrent &&
+        !this.paused &&
+        !this.cancelled
+      ) {
+        const task = this.queue.shift();
+        if (!task) break;
+        this.runTask(task);
+      }
+    } finally {
+      this.processing = false;
     }
   }
 

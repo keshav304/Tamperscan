@@ -112,8 +112,9 @@ export class BBoxConsistencyModule implements DetectionModule {
           const scaleFactor = pageImg ? pageImg.dpi / 72 : 1;
 
           const scaledPdfX = pdfX * scaleFactor;
+          const scaledPdfY = pageImg ? pageImg.height - pdfY * scaleFactor : pdfY * scaleFactor;
           const offset = Math.sqrt(
-            (scaledPdfX - ocrX) ** 2
+            (scaledPdfX - ocrX) ** 2 + (scaledPdfY - ocrY) ** 2
           );
 
           if (offset > offsetThreshold) {

@@ -5,11 +5,11 @@ import StepTracker from '../components/StepTracker';
 import type { PipelineStep } from '../components/StepTracker';
 import ActivityLog from '../components/ActivityLog';
 import ScanTimeline from '../components/ScanTimeline';
-import { AnalysisPipeline } from '../analysis/pipeline';
+import { AnalysisPipeline, STRUCTURAL_MODULES, PAGE_MODULES } from '../analysis/pipeline';
 import { EventBus } from '../analysis/event-bus';
 import { ModuleRegistry } from '../analysis/module-registry';
 import { profileConfigs } from '../analysis/profiles';
-import type { ModuleId, ProgressEvent as AnalysisProgressEvent } from '../analysis/types';
+import type { ModuleId, AnalysisProgressEvent } from '../analysis/types';
 import { getModuleLabel } from '../lib/module-labels';
 import { trackScanCompleted } from '../lib/analytics';
 
@@ -42,14 +42,7 @@ export default function ProcessingPage() {
     ];
 
     // Add structural module steps
-    const structuralModules: ModuleId[] = [
-      'metadata',
-      'revision',
-      'fonts',
-      'vectorRaster',
-      'textlayer',
-    ];
-    for (const modId of structuralModules) {
+    for (const modId of STRUCTURAL_MODULES) {
       if (profileConfig.modules.includes(modId)) {
         const label = getModuleLabel(modId);
         baseSteps.push({
@@ -61,11 +54,7 @@ export default function ProcessingPage() {
     }
 
     // Add page rendering step
-    const pageModules: ModuleId[] = [
-      'ocr', 'imageForensics', 'cloneDetection', 'noiseAnalysis',
-      'bboxConsistency', 'digitAnomaly', 'layout', 'mlDetection',
-    ];
-    const hasPageModules = profileConfig.modules.some((m) => pageModules.includes(m));
+    const hasPageModules = profileConfig.modules.some((m) => PAGE_MODULES.includes(m as ModuleId));
     if (hasPageModules) {
       baseSteps.push({
         name: 'Rendering & analyzing pages',
@@ -75,7 +64,7 @@ export default function ProcessingPage() {
 
     // Add page-level module steps
     for (const modId of profileConfig.modules) {
-      if (!structuralModules.includes(modId)) {
+      if (!STRUCTURAL_MODULES.includes(modId)) {
         const label = getModuleLabel(modId);
         baseSteps.push({
           moduleId: modId,
@@ -144,28 +133,29 @@ export default function ProcessingPage() {
             label: stepName,
             status: 'completed',
           });
-          setSteps((prev) =>
-            prev.map((step) => {
+          setSteps((prev) => {
+            const updated = prev.map((step) => {
               if (
                 (event.data.moduleId && step.moduleId === event.data.moduleId) ||
                 step.name === stepName
               ) {
-                return { ...step, status: 'completed', detail: 'Done' };
+                return { ...step, status: 'completed' as const, detail: 'Done' };
               }
               return step;
-            })
-          );
-          // Update progress percent
-          setSteps((prev) => {
-            const completed = prev.filter((s) => s.status === 'completed').length;
-            const total = prev.length;
-            s.updateProgress({
-              completedSteps: completed,
-              totalSteps: total,
-              progressPercent: Math.round((completed / total) * 100),
-              currentStep: stepName,
             });
-            return prev;
+            // Derive progress counts from the new state
+            const completed = updated.filter((st) => st.status === 'completed').length;
+            const total = updated.length;
+            // Schedule progress update outside the setter
+            queueMicrotask(() => {
+              s.updateProgress({
+                completedSteps: completed,
+                totalSteps: total,
+                progressPercent: Math.round((completed / total) * 100),
+                currentStep: stepName,
+              });
+            });
+            return updated;
           });
           break;
         }
@@ -293,6 +283,9 @@ export default function ProcessingPage() {
       });
 
     return () => {
+      if (pipelineRef.current) {
+        pipelineRef.current.cancel();
+      }
       eventBus.removeAllListeners();
     };
   }, [file, capabilities, status, profile, initSteps, navigate, store]);
@@ -503,18 +496,28 @@ export default function ProcessingPage() {
 
         {/* Cancel Confirmation Dialog */}
         {showCancelConfirm && (
-          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div
+            className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-dialog-title"
+            aria-describedby="cancel-dialog-desc"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') handleCancelDismiss();
+            }}
+          >
             <div className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl p-6 max-w-sm w-full mx-4 space-y-4">
               <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-amber-500 text-3xl">warning</span>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Cancel Analysis?</h3>
+                <span className="material-symbols-outlined text-amber-500 text-3xl" aria-hidden="true">warning</span>
+                <h3 id="cancel-dialog-title" className="text-lg font-bold text-slate-900 dark:text-slate-100">Cancel Analysis?</h3>
               </div>
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p id="cancel-dialog-desc" className="text-sm text-slate-600 dark:text-slate-400">
                 The analysis is still in progress. Cancelling will discard all results gathered so far.
               </p>
               <div className="flex gap-3 justify-end">
                 <button
                   onClick={handleCancelDismiss}
+                  autoFocus
                   className="px-4 py-2 text-sm font-semibold text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors"
                 >
                   Continue Scan

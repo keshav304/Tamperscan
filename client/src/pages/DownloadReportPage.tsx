@@ -31,6 +31,28 @@ export default function DownloadReportPage() {
   const [format, setFormat] = useState<ReportFormat>('pdf');
   const [downloading, setDownloading] = useState(false);
 
+  const reportData: ReportData = useMemo(
+    () => ({
+      fileName: fileInfo?.name ?? file?.name ?? '',
+      fileSize: fileInfo?.size ?? file?.size ?? 0,
+      pageCount: fileInfo?.pageCount ?? 0,
+      fileHash,
+      scanId,
+      profile,
+      scanDate: new Date().toLocaleDateString(),
+      tamperScore: tamperScore ?? undefined!,
+      findings,
+      moduleResults,
+    }),
+    [file, fileInfo, fileHash, scanId, profile, tamperScore, findings, moduleResults]
+  );
+
+  const previewJSON = useMemo(() => {
+    if (format !== 'json' || !tamperScore) return null;
+    const report = generateJSONReport(reportData as ReportData);
+    return JSON.stringify(report, null, 2);
+  }, [format, reportData, tamperScore]);
+
   // Redirect if no data
   if (status !== 'complete' || !file || !tamperScore) {
     return (
@@ -56,38 +78,18 @@ export default function DownloadReportPage() {
     );
   }
 
-  const reportData: ReportData = useMemo(
-    () => ({
-      fileName: fileInfo?.name ?? file.name,
-      fileSize: fileInfo?.size ?? file.size,
-      pageCount: fileInfo?.pageCount ?? 0,
-      fileHash,
-      scanId,
-      profile,
-      scanDate: new Date().toLocaleDateString(),
-      tamperScore,
-      findings,
-      moduleResults,
-    }),
-    [file, fileInfo, fileHash, scanId, profile, tamperScore, findings, moduleResults]
-  );
-
-  const previewJSON = useMemo(() => {
-    if (format !== 'json') return null;
-    const report = generateJSONReport(reportData);
-    return JSON.stringify(report, null, 2);
-  }, [format, reportData]);
-
   const filename = buildReportFilename(reportData.fileName, format);
 
   async function handleDownload() {
     setDownloading(true);
     try {
       if (format === 'json') {
-        downloadJSON(reportData);
+        downloadJSON(reportData as ReportData);
       } else {
-        downloadPDF(reportData);
+        downloadPDF(reportData as ReportData);
       }
+    } catch (err) {
+      console.error('Download error:', err);
     } finally {
       setDownloading(false);
     }
@@ -148,7 +150,6 @@ export default function DownloadReportPage() {
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormatCard
-              format="pdf"
               selected={format === 'pdf'}
               onSelect={() => setFormat('pdf')}
               title="PDF Report"
@@ -156,7 +157,6 @@ export default function DownloadReportPage() {
               icon="picture_as_pdf"
             />
             <FormatCard
-              format="json"
               selected={format === 'json'}
               onSelect={() => setFormat('json')}
               title="JSON Data"
@@ -238,7 +238,6 @@ function FormatCard({
   description,
   icon,
 }: {
-  format: string;
   selected: boolean;
   onSelect: () => void;
   title: string;

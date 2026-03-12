@@ -51,6 +51,7 @@ export default function AnalyticsOptIn({ onClose }: AnalyticsOptInProps) {
           onClick={handleToggle}
           role="switch"
           aria-checked={optedIn}
+          aria-label="Anonymous Analytics"
           className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
             optedIn ? 'bg-primary' : 'bg-slate-300 dark:bg-slate-600'
           }`}

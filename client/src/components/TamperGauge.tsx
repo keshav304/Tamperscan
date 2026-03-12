@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import type { ScoreInterpretation } from '../analysis/types';
 
 interface TamperGaugeProps {
@@ -47,6 +47,7 @@ export default function TamperGauge({
   size = 'md',
 }: TamperGaugeProps) {
   const [displayScore, setDisplayScore] = useState(animated ? 0 : score);
+  const fromRef = useRef(displayScore);
   const config = SIZE_CONFIG[size];
   const circumference = 2 * Math.PI * config.radius;
   const progress = displayScore / 100;
@@ -61,7 +62,8 @@ export default function TamperGauge({
     let frame: number;
     const duration = 1200;
     const start = performance.now();
-    const from = 0;
+    fromRef.current = displayScore;
+    const from = fromRef.current;
 
     function animate(now: number) {
       const elapsed = now - start;

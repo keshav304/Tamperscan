@@ -62,7 +62,8 @@ function getFileSizeBucket(bytes: number): string {
   if (mb <= 1) return '0-1MB';
   if (mb <= 5) return '1-5MB';
   if (mb <= 20) return '5-20MB';
-  return '20-50MB';
+  if (mb <= 50) return '20-50MB';
+  return '50MB+';
 }
 
 // ── Score Banding ────────────────────────────────────────

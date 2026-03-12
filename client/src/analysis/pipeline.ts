@@ -63,7 +63,7 @@ export interface PipelineResult {
 }
 
 // Phase 2 structural module IDs (Stages 3-7)
-const STRUCTURAL_MODULES: ModuleId[] = [
+export const STRUCTURAL_MODULES: ModuleId[] = [
   'metadata',
   'revision',
   'fonts',
@@ -72,7 +72,7 @@ const STRUCTURAL_MODULES: ModuleId[] = [
 ];
 
 // Phase 3 page-level module IDs (Stages 9-14)
-const PAGE_MODULES: ModuleId[] = [
+export const PAGE_MODULES: ModuleId[] = [
   'ocr',
   'imageForensics',
   'cloneDetection',
@@ -193,6 +193,7 @@ export class AnalysisPipeline {
       throw new Error(`Critical: PDF parsing failed — ${String(err)}`);
     }
 
+    try {
     const pdfInfo = await getPDFInfo(pdfDocument);
 
     // Validate page count
@@ -455,8 +456,13 @@ export class AnalysisPipeline {
             }
 
             allFindings.push(...result.findings);
-          } catch {
-            // Module failure on a single page — continue to next module
+          } catch (err) {
+            // Module failure on a single page — log and continue
+            this.eventBus.emit('LOG', {
+              message: `Module ${mod.id} failed on page ${pageNum}: ${String(err)}`,
+              level: 'warn',
+              moduleId: mod.id,
+            });
           }
         }
 
@@ -552,6 +558,9 @@ export class AnalysisPipeline {
         pdfVersion: pdfInfo.pdfVersion,
         tamperScore: score,
       };
+    }
+    } finally {
+      pdfDocument.destroy();
     }
   }
 }

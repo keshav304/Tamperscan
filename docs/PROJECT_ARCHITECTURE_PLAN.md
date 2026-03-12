@@ -442,7 +442,7 @@ interface AnalysisStore {
   setProfile: (profile: AnalysisProfile) => void;
   setCapabilities: (caps: DeviceCapabilities) => void;
   startAnalysis: () => void;        // Generates scanId = crypto.randomUUID()
-  cancelAnalysis: () => void;        // Sets status to 'cancelled'; UI ignores subsequent worker messages
+  cancelAnalysis: () => void;        // Step 1 of cancellation: sets status to 'cancelled' so UI ignores worker messages. Full sequence: (1) store.cancelAnalysis(), (2) taskQueue.cancelAll(), (3) terminate worker threads, (4) store.reset(), (5) navigate away from Processing Screen.
   updateProgress: (update: ProgressUpdate) => void;
   setModuleResult: (id: ModuleId, result: ModuleResult) => void;
   setTamperScore: (score: TamperScore) => void;
@@ -841,6 +841,8 @@ class AnalysisPipeline {
     const pagesToRender = this.selectPages(pdfDoc, profile, caps);
     const pageImages = await this.renderPages(pdfDoc, pagesToRender, caps);
 
+    this.checkTimeout(analysisStart, MAX_ANALYSIS_MS);
+
     // Stages 9–14: Parallel (per-page analysis)
     const analysisResults = await Promise.allSettled([
       this.runModuleSafe('ocr', { pdfDoc, pageImages }),
@@ -851,9 +853,11 @@ class AnalysisPipeline {
       this.runModuleSafe('mlDetection', { pageImages }),
     ]);
 
+    this.checkTimeout(analysisStart, MAX_ANALYSIS_MS);
+
     // Runtime guard: abort with partial results if analysis exceeds 5 minutes
     if (Date.now() - analysisStart > MAX_ANALYSIS_MS) {
-      this.emit('ANALYSIS_ERROR', { message: 'Analysis timeout — returning partial results' });
+      this.emit('ANALYSIS_TIMEOUT', { message: 'Analysis timeout — returning partial results' });
       const partialResults = this.collectResults([...structuralResults, ...analysisResults]);
       const score = this.computeScore(partialResults, enabledModules);
       return { score, modules: partialResults, findings: this.aggregateFindings(partialResults), partial: true };
@@ -1383,7 +1387,7 @@ This is rendered as a muted info box directly below the Score Explanation Panel 
 | File type | MIME type `application/pdf` or `.pdf` extension | "Please select a PDF file." |
 | Magic bytes | First 5 bytes = `%PDF-` | "This file does not appear to be a valid PDF." |
 | File size | ≤ 50 MB | "File exceeds the 50 MB limit." |
-| Decompression ratio | Decompressed size ≤ 200 MB | "This file appears to be malformed (compression bomb detected)." |
+| Decompression ratio | Decompressed size ≤ 200 MB; raw/compressed ratio ≤ 100:1 | "This file appears to be malformed (compression bomb detected)." |
 | Page count | ≤ 200 (checked after pdf.js load) | "Document exceeds the 200-page limit." |
 
 #### 8.2.3 Processing Screen (`/scan/processing`)

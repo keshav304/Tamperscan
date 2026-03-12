@@ -8,7 +8,12 @@ import { registerServiceWorker } from './lib/sw-register';
 // Register service worker for static asset caching — §11.3
 registerServiceWorker();
 
-createRoot(document.getElementById('root')!).render(
+const rootEl = document.getElementById('root');
+if (!rootEl) {
+  throw new Error('Root element #root not found in the DOM. Ensure index.html contains <div id="root"></div>.');
+}
+
+createRoot(rootEl).render(
   <StrictMode>
     <BrowserRouter>
       <App />

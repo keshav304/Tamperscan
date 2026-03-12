@@ -21,6 +21,7 @@ export class WorkerCoordinator {
   private activeTasks = 0;
   private cancelled = false;
   private readonly deviceTier: 'low' | 'medium' | 'high';
+  private waiters: Array<{ resolve: () => void; reject: (err: Error) => void }> = [];
 
   constructor(capabilities: DeviceCapabilities, pageCount?: number) {
     const cores = capabilities.hardwareConcurrency;
@@ -60,6 +61,12 @@ export class WorkerCoordinator {
 
   cancel(): void {
     this.cancelled = true;
+    // Reject all waiters so blocked tasks can exit immediately
+    const err = new CancelledError();
+    for (const w of this.waiters) {
+      w.reject(err);
+    }
+    this.waiters = [];
   }
 
   isCancelled(): boolean {
@@ -82,14 +89,16 @@ export class WorkerCoordinator {
     tasks: Array<() => Promise<T>>,
     onProgress?: (completed: number, total: number) => void
   ): Promise<T[]> {
-    const results: T[] = [];
+    const results: T[] = new Array(tasks.length);
     let completedCount = 0;
 
-    const runTask = async (taskFn: () => Promise<T>): Promise<T> => {
+    const runTask = async (taskFn: () => Promise<T>, _index: number): Promise<T> => {
       if (this.cancelled) throw new CancelledError();
 
       while (this.activeTasks >= this.maxConcurrent) {
-        await delay(10);
+        await new Promise<void>((resolve, reject) => {
+          this.waiters.push({ resolve, reject });
+        });
         if (this.cancelled) throw new CancelledError();
       }
 
@@ -104,14 +113,20 @@ export class WorkerCoordinator {
         return result;
       } finally {
         this.activeTasks--;
+        // Wake the next waiter now that a slot is free
+        if (this.waiters.length > 0) {
+          this.waiters.shift()!.resolve();
+        }
       }
     };
 
     // Run tasks with bounded concurrency
     const executing: Promise<void>[] = [];
-    for (const task of tasks) {
+    for (let taskIndex = 0; taskIndex < tasks.length; taskIndex++) {
+      const task = tasks[taskIndex]!;
       if (this.cancelled) break;
-      const p = runTask(task).then((r) => { results.push(r); });
+      const idx = taskIndex;
+      const p = runTask(task, idx).then((r) => { results[idx] = r; });
       executing.push(p);
 
       if (executing.length >= this.maxConcurrent) {
@@ -120,14 +135,21 @@ export class WorkerCoordinator {
         for (let i = executing.length - 1; i >= 0; i--) {
           const settled = await Promise.race([
             executing[i]!.then(() => true),
-            Promise.resolve(false),
+            new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 0)),
           ]);
           if (settled) executing.splice(i, 1);
         }
       }
     }
 
-    await Promise.allSettled(executing);
+    const settled = await Promise.allSettled(executing);
+    const errors = settled
+      .filter((s): s is PromiseRejectedResult => s.status === 'rejected')
+      .filter((s) => !(s.reason instanceof CancelledError))
+      .map((s) => s.reason);
+    if (errors.length > 0) {
+      throw new Error(`${errors.length} task(s) failed during execution: ${errors.map(String).join('; ')}`);
+    }
     return results;
   }
 }

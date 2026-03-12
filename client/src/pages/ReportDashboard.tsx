@@ -13,7 +13,11 @@ import { formatFileSize } from '../lib/file-validation';
 import { getInterpretationDescription } from '../analysis/scoring/explainer';
 import { downloadPDF, downloadJSON, type ReportData } from '../lib/report-generator';
 import AnalyticsOptIn from '../components/AnalyticsOptIn';
-import type { ModuleId, ModuleResult, ScoreInterpretation } from '../analysis/types';
+import type { ModuleId, ModuleResult, OverlayData, ScoreInterpretation } from '../analysis/types';
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 export default function ReportDashboard() {
   const navigate = useNavigate();
@@ -27,10 +31,64 @@ export default function ReportDashboard() {
     moduleResults,
     findings,
     scanTimeline,
+    scanId,
   } = useAnalysisStore();
 
   const [showTimeline, setShowTimeline] = useState(false);
   const [showAnalytics, setShowAnalytics] = useState(false);
+
+  // Compute derived data (hooks must run unconditionally)
+  const score = tamperScore ?? {
+    value: 0,
+    interpretation: 'likely_original' as ScoreInterpretation,
+    confidence: 'low' as const,
+    evidenceStrength: 'weak' as const,
+    breakdown: [],
+    topFindings: [],
+    explanation: {
+      userSummary: 'Analysis complete.',
+      primarySignals: [],
+      modulesRan: 0,
+      modulesSkipped: 0,
+      modulesFailed: 0,
+    },
+  };
+
+  const sortedFindings = useMemo(() => {
+    const severityOrder = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+    return [...findings].sort(
+      (a, b) =>
+        (severityOrder[a.severity] ?? 5) - (severityOrder[b.severity] ?? 5)
+    );
+  }, [findings]);
+  const topFindings = sortedFindings.slice(0, 5);
+
+  // Collect all overlays from module results
+  const allOverlays = useMemo(() => {
+    const overlays: OverlayData[] = [];
+    for (const result of moduleResults.values()) {
+      if (result.status === 'success' && result.overlays) {
+        overlays.push(...result.overlays);
+      }
+    }
+    return overlays;
+  }, [moduleResults]);
+
+  const reportData: ReportData = useMemo(
+    () => ({
+      fileName: fileInfo?.name ?? file?.name ?? '',
+      fileSize: fileInfo?.size ?? file?.size ?? 0,
+      pageCount: fileInfo?.pageCount ?? 0,
+      fileHash,
+      scanId,
+      profile,
+      scanDate: new Date().toLocaleDateString(),
+      tamperScore: score,
+      findings,
+      moduleResults,
+    }),
+    [file, fileInfo, fileHash, scanId, profile, tamperScore, findings, moduleResults]
+  );
 
   // Redirect if no data
   if (status !== 'complete' || !file) {
@@ -57,58 +115,7 @@ export default function ReportDashboard() {
     );
   }
 
-  // Compute derived data
-  const score = tamperScore ?? {
-    value: 0,
-    interpretation: 'likely_original' as ScoreInterpretation,
-    confidence: 'low' as const,
-    evidenceStrength: 'weak' as const,
-    breakdown: [],
-    topFindings: [],
-    explanation: {
-      userSummary: 'Analysis complete.',
-      primarySignals: [],
-      modulesRan: 0,
-      modulesSkipped: 0,
-      modulesFailed: 0,
-    },
-  };
-
-  const severityOrder = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
-  const sortedFindings = [...findings].sort(
-    (a, b) =>
-      (severityOrder[a.severity] ?? 5) - (severityOrder[b.severity] ?? 5)
-  );
-  const topFindings = sortedFindings.slice(0, 5);
-
-  // Collect all overlays from module results
-  const allOverlays = useMemo(() => {
-    const overlays: typeof moduleResults extends Map<string, infer R> ? (R extends { overlays: infer O } ? O extends (infer E)[] ? E[] : never : never) : never = [];
-    for (const result of moduleResults.values()) {
-      if (result.status === 'success' && result.overlays) {
-        overlays.push(...result.overlays);
-      }
-    }
-    return overlays;
-  }, [moduleResults]);
-
   const interpretationBadge = getInterpretationBadgeConfig(score.interpretation);
-
-  const reportData: ReportData = useMemo(
-    () => ({
-      fileName: fileInfo?.name ?? file.name,
-      fileSize: fileInfo?.size ?? file.size,
-      pageCount: fileInfo?.pageCount ?? 0,
-      fileHash,
-      scanId: useAnalysisStore.getState().scanId,
-      profile,
-      scanDate: new Date().toLocaleDateString(),
-      tamperScore: score,
-      findings,
-      moduleResults,
-    }),
-    [file, fileInfo, fileHash, profile, score, findings, moduleResults]
-  );
 
   return (
     <div className="flex-1 flex flex-col items-center py-6 md:py-10 px-4 md:px-6">
@@ -121,7 +128,7 @@ export default function ReportDashboard() {
             </h1>
             <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
               Scan completed •{' '}
-              {profile.charAt(0).toUpperCase() + profile.slice(1)} Scan
+              {capitalize(profile)} Scan
               {fileHash && (
                 <span className="hidden md:inline">
                   {' '}
@@ -239,8 +246,8 @@ export default function ReportDashboard() {
                 </Card>
               ) : (
                 <div className="space-y-3">
-                  {topFindings.map((finding, i) => (
-                    <FindingCard key={i} finding={finding} />
+                  {topFindings.map((finding) => (
+                    <FindingCard key={`${finding.severity}-${finding.title}-${finding.page ?? 'all'}`} finding={finding} />
                   ))}
                 </div>
               )}
@@ -276,7 +283,7 @@ export default function ReportDashboard() {
               />
               <InfoField
                 label="Profile"
-                value={profile.charAt(0).toUpperCase() + profile.slice(1)}
+                value={capitalize(profile)}
               />
             </div>
           </div>
@@ -491,6 +498,10 @@ function ModuleStatusBadge({ status }: { status: ModuleResult['status'] }) {
           Skipped
         </span>
       );
+    default: {
+      const _exhaustive: never = status;
+      return _exhaustive;
+    }
   }
 }
 
@@ -524,5 +535,9 @@ function getInterpretationBadgeConfig(interpretation: ScoreInterpretation) {
         icon: 'error',
         label: 'Likely Tampered',
       };
+    default: {
+      const _exhaustive: never = interpretation;
+      return _exhaustive;
+    }
   }
 }

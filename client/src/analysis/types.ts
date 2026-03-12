@@ -141,7 +141,7 @@ export interface ModuleInput {
   renderedPages?: HTMLCanvasElement[]; // Canvas elements from page rendering (Phase 3)
   metadata: PDFMetadata;
   capabilities: DeviceCapabilities;
-  emit: (event: ProgressEvent) => void;
+  emit: (event: AnalysisProgressEvent) => void;
   signal?: AbortSignal; // Cancellation signal for long-running modules
 }
 
@@ -200,7 +200,7 @@ export interface ProgressEventData {
   elapsed?: string;
 }
 
-export interface ProgressEvent {
+export interface AnalysisProgressEvent {
   type: ProgressEventType;
   timestamp: number;
   data: ProgressEventData;

@@ -113,12 +113,13 @@ export const useAnalysisStore = create<AnalysisState & AnalysisActions>((set) =>
 
   setStatus: (status) => set({ status }),
 
-  setError: (error) => set({ error, status: error ? 'error' : 'idle' }),
+  setError: (error) => set(error ? { error, status: 'error' } : { error: null }),
 
   startAnalysis: () =>
     set({
       scanId: crypto.randomUUID(),
       status: 'analyzing',
+      error: null,
       progress: { ...initialProgress, startTime: Date.now() },
       moduleResults: new Map(),
       tamperScore: null,

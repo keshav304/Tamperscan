@@ -117,7 +117,7 @@ export function getAdaptiveDPI(
 
   switch (deviceTier) {
     case 'high':
-      return pageType === 'text-heavy' ? 150 : 150;
+      return 150;
     case 'medium':
       return pageType === 'text-heavy' ? 120 : 150;
     case 'low':

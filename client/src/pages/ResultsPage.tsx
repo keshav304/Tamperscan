@@ -65,8 +65,9 @@ export default function ResultsPage() {
         successModules.reduce((s, r) => s + (r.confidence || 0.5), 0)
       : 0;
   const preliminaryScore = Math.round(avgScore * 100);
-  const scoreLabel = getScoreLabel(preliminaryScore);
-  const scoreColor = getScoreColor(preliminaryScore);
+  const scoreDetails = getScoreDetails(preliminaryScore);
+  const scoreLabel = scoreDetails.label;
+  const scoreColor = scoreDetails.color;
 
   return (
     <div className="flex-1 flex flex-col items-center py-10 px-6">
@@ -128,7 +129,7 @@ export default function ResultsPage() {
             </div>
             <div className="flex-1 text-center md:text-left">
               <div
-                className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-3 ${getScoreBadgeClasses(preliminaryScore)}`}
+                className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider mb-3 ${scoreDetails.badgeClasses}`}
               >
                 <span className="material-symbols-outlined text-sm">
                   {preliminaryScore > 40 ? 'warning' : 'check_circle'}
@@ -136,7 +137,7 @@ export default function ResultsPage() {
                 {scoreLabel}
               </div>
               <h3 className="text-2xl font-bold text-slate-900 mb-2">
-                {getScoreDescription(preliminaryScore)}
+                {scoreDetails.description}
               </h3>
               <p className="text-slate-500 text-sm leading-relaxed max-w-md">
                 {successModules.length} of {moduleResults.size} checks ran
@@ -166,11 +167,11 @@ export default function ResultsPage() {
           <h2 className="text-xl font-bold text-slate-900 mb-4">
             Key Findings ({sortedFindings.filter((f) => f.severity !== 'info').length})
           </h2>
-          {sortedFindings.length === 0 ? (
+          {sortedFindings.filter((f) => f.severity !== 'info').length === 0 ? (
             <p className="text-slate-400">No findings to display.</p>
           ) : (
             <div className="space-y-3">
-              {sortedFindings.map((finding, i) => (
+              {sortedFindings.filter((f) => f.severity !== 'info').map((finding, i) => (
                 <FindingCard key={i} finding={finding} />
               ))}
             </div>
@@ -339,34 +340,45 @@ function ModuleStatusBadge({
           Skipped
         </span>
       );
+    default: {
+      const _exhaustive: never = status;
+      return (
+        <span className="inline-flex items-center gap-1 text-slate-400 text-xs font-bold">
+          {String(_exhaustive)}
+        </span>
+      );
+    }
   }
 }
 
-function getScoreLabel(score: number): string {
-  if (score <= 20) return 'Likely Original';
-  if (score <= 40) return 'Minor Edits';
-  if (score <= 70) return 'Suspicious';
-  return 'Likely Tampered';
-}
-
-function getScoreColor(score: number): string {
-  if (score <= 20) return 'text-green-500';
-  if (score <= 40) return 'text-yellow-500';
-  if (score <= 70) return 'text-amber-500';
-  return 'text-red-500';
-}
-
-function getScoreBadgeClasses(score: number): string {
-  if (score <= 20) return 'bg-green-100 text-green-700';
-  if (score <= 40) return 'bg-yellow-100 text-yellow-700';
-  if (score <= 70) return 'bg-amber-100 text-amber-700';
-  return 'bg-red-100 text-red-700';
-}
-
-function getScoreDescription(score: number): string {
-  if (score <= 20) return 'No significant signs of tampering detected.';
-  if (score <= 40)
-    return 'Some editing indicators detected.';
-  if (score <= 70) return 'Multiple indicators of possible tampering found.';
-  return 'Strong evidence of document manipulation detected.';
+function getScoreDetails(score: number): {
+  label: string;
+  color: string;
+  badgeClasses: string;
+  description: string;
+} {
+  if (score <= 20) return {
+    label: 'Likely Original',
+    color: 'text-green-500',
+    badgeClasses: 'bg-green-100 text-green-700',
+    description: 'No significant signs of tampering detected.',
+  };
+  if (score <= 40) return {
+    label: 'Minor Edits',
+    color: 'text-yellow-500',
+    badgeClasses: 'bg-yellow-100 text-yellow-700',
+    description: 'Some editing indicators detected.',
+  };
+  if (score <= 70) return {
+    label: 'Suspicious',
+    color: 'text-amber-500',
+    badgeClasses: 'bg-amber-100 text-amber-700',
+    description: 'Multiple indicators of possible tampering found.',
+  };
+  return {
+    label: 'Likely Tampered',
+    color: 'text-red-500',
+    badgeClasses: 'bg-red-100 text-red-700',
+    description: 'Strong evidence of document manipulation detected.',
+  };
 }

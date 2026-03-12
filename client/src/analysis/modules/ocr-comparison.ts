@@ -16,6 +16,26 @@ import type {
   OverlayData,
 } from '../types';
 
+interface OCRWord {
+  text: string;
+  bbox: { x0: number; y0: number; x1: number; y1: number };
+  confidence: number;
+}
+
+function isOCRWord(w: unknown): w is OCRWord {
+  if (w == null || typeof w !== 'object') return false;
+  const obj = w as Record<string, unknown>;
+  if (typeof obj.text !== 'string' || typeof obj.confidence !== 'number') return false;
+  if (obj.bbox == null || typeof obj.bbox !== 'object') return false;
+  const bbox = obj.bbox as Record<string, unknown>;
+  return (
+    typeof bbox.x0 === 'number' &&
+    typeof bbox.y0 === 'number' &&
+    typeof bbox.x1 === 'number' &&
+    typeof bbox.y1 === 'number'
+  );
+}
+
 interface OCRPageResult {
   page: number;
   ocrText: string;
@@ -24,7 +44,6 @@ interface OCRPageResult {
   mismatches: Array<{
     ocrWord: string;
     embeddedWord: string;
-    position?: { x: number; y: number };
   }>;
   words: Array<{
     text: string;
@@ -40,6 +59,12 @@ export class OCRComparisonModule implements DetectionModule {
   description = 'Compares visible text against embedded text layer via OCR';
   weight = 0.18;
   profiles = ['standard' as const, 'deep' as const];
+  /** BCP-47 language codes for Tesseract (e.g. 'eng', 'fra', 'deu+eng'). */
+  language: string;
+
+  constructor(language = 'eng') {
+    this.language = language;
+  }
 
   async analyze(input: ModuleInput): Promise<ModuleResult> {
     const start = performance.now();
@@ -49,12 +74,35 @@ export class OCRComparisonModule implements DetectionModule {
     const pageResults: OCRPageResult[] = [];
 
     try {
-      const pageImages = input.pageImages as Array<{
-        page: number;
-        imageData: ImageData;
-        width: number;
-        height: number;
-      }>;
+      const rawPageImages = input.pageImages;
+      if (
+        !Array.isArray(rawPageImages) ||
+        !rawPageImages.every(
+          (p: unknown): p is { page: number; imageData: ImageData; width: number; height: number } => {
+            const obj = p as Record<string, unknown>;
+            return (
+              obj != null &&
+              typeof obj.page === 'number' &&
+              typeof obj.width === 'number' &&
+              typeof obj.height === 'number' &&
+              obj.imageData instanceof ImageData
+            );
+          }
+        )
+      ) {
+        return {
+          moduleId: this.id,
+          status: 'skipped',
+          score: 0,
+          confidence: 0,
+          findings: [],
+          overlays: [],
+          raw: {},
+          executionTimeMs: performance.now() - start,
+          error: 'Invalid or missing page images',
+        };
+      }
+      const pageImages = rawPageImages;
 
       if (!pageImages || pageImages.length === 0) {
         return {
@@ -80,7 +128,8 @@ export class OCRComparisonModule implements DetectionModule {
       let Tesseract: typeof import('tesseract.js');
       try {
         Tesseract = await import('tesseract.js');
-      } catch {
+      } catch (importErr) {
+        console.warn('[OCR] Failed to load Tesseract.js:', importErr);
         return {
           moduleId: this.id,
           status: 'skipped',
@@ -90,7 +139,7 @@ export class OCRComparisonModule implements DetectionModule {
             severity: 'info',
             title: 'OCR engine not available',
             userExplanation: 'Text verification was skipped because the OCR engine could not be loaded.',
-            technicalExplanation: 'Tesseract.js failed to load. Module skipped.',
+            technicalExplanation: `Tesseract.js failed to load: ${String(importErr)}. Module skipped.`,
           }],
           overlays: [],
           raw: {},
@@ -99,7 +148,7 @@ export class OCRComparisonModule implements DetectionModule {
       }
 
       // Create Tesseract worker
-      const worker = await Tesseract.createWorker('eng');
+      const worker = await Tesseract.createWorker(this.language);
 
       try {
         // Get embedded text from textlayer module results
@@ -123,7 +172,10 @@ export class OCRComparisonModule implements DetectionModule {
           const canvas = document.createElement('canvas');
           canvas.width = pageImage.width;
           canvas.height = pageImage.height;
-          const ctx = canvas.getContext('2d')!;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            throw new Error(`Failed to acquire 2D context for page ${pageImage.page}`);
+          }
           ctx.putImageData(pageImage.imageData, 0, 0);
 
           // Run OCR
@@ -138,18 +190,14 @@ export class OCRComparisonModule implements DetectionModule {
               .filter((item) => 'str' in item)
               .map((item) => (item as { str: string }).str)
               .join(' ');
-          } catch {
-            // No embedded text available
+          } catch (textErr) {
+            console.warn(`[OCR] Could not extract embedded text for page ${pageImage.page}:`, textErr);
           }
 
           const ocrText = ocrResult.data.text.trim();
           const ocrData = ocrResult.data as unknown as Record<string, unknown>;
           const rawWords = Array.isArray(ocrData.words) ? ocrData.words : [];
-          const words = rawWords.map((w: { text: string; bbox: { x0: number; y0: number; x1: number; y1: number }; confidence: number }) => ({
-            text: w.text,
-            bbox: w.bbox,
-            confidence: w.confidence,
-          }));
+          const words: OCRWord[] = rawWords.filter(isOCRWord);
 
           // Compare texts
           const normalizedOCR = normalizeText(ocrText);
@@ -274,22 +322,22 @@ function computeSimilarity(a: string, b: string): number {
   if (a.length === 0 && b.length === 0) return 1;
   if (a.length === 0 || b.length === 0) return 0;
 
-  // Use word-level comparison for better accuracy
-  const wordsA = a.split(/\s+/);
-  const wordsB = b.split(/\s+/);
+  // Positional word-level comparison — consistent with findMismatches
+  const wordsA = a.split(/\s+/).filter(Boolean);
+  const wordsB = b.split(/\s+/).filter(Boolean);
 
   if (wordsA.length === 0 && wordsB.length === 0) return 1;
 
-  const setA = new Set(wordsA);
-  const setB = new Set(wordsB);
+  const maxLen = Math.max(wordsA.length, wordsB.length);
+  if (maxLen === 0) return 1;
 
+  const minLen = Math.min(wordsA.length, wordsB.length);
   let matches = 0;
-  for (const word of setA) {
-    if (setB.has(word)) matches++;
+  for (let i = 0; i < minLen; i++) {
+    if (wordsA[i] === wordsB[i]) matches++;
   }
 
-  const union = new Set([...setA, ...setB]).size;
-  return union > 0 ? matches / union : 0;
+  return matches / maxLen;
 }
 
 function findMismatches(
@@ -306,6 +354,19 @@ function findMismatches(
       mismatches.push({ ocrWord: ocrWords[i]!, embeddedWord: embWords[i]! });
     }
     if (mismatches.length >= 10) break; // Limit to 10 mismatches
+  }
+
+  // Handle remaining words when arrays differ in length
+  if (mismatches.length < 10) {
+    if (ocrWords.length > embWords.length) {
+      for (let i = maxLen; i < ocrWords.length && mismatches.length < 10; i++) {
+        mismatches.push({ ocrWord: ocrWords[i]!, embeddedWord: '' });
+      }
+    } else if (embWords.length > ocrWords.length) {
+      for (let i = maxLen; i < embWords.length && mismatches.length < 10; i++) {
+        mismatches.push({ ocrWord: '', embeddedWord: embWords[i]! });
+      }
+    }
   }
 
   return mismatches;

@@ -68,16 +68,18 @@ export class ImageForensicsModule implements DetectionModule {
       for (let i = 0; i < pageImages.length; i++) {
         const pageImage = pageImages[i]!;
 
-        input.emit({
-          type: 'PAGE_PROGRESS',
-          timestamp: Date.now(),
-          data: {
-            page: i + 1,
-            totalPages: pageImages.length,
-            moduleId: this.id,
-            message: `Analyzing image on page ${pageImage.page}...`,
-          },
-        });
+        if (input?.emit) {
+          input.emit({
+            type: 'PAGE_PROGRESS',
+            timestamp: Date.now(),
+            data: {
+              page: i + 1,
+              totalPages: pageImages.length,
+              moduleId: this.id,
+              message: `Analyzing image on page ${pageImage.page}...`,
+            },
+          });
+        }
 
         // Perform ELA
         const elaResult = await performELA(
@@ -187,12 +189,18 @@ async function performELA(
   const origCanvas = document.createElement('canvas');
   origCanvas.width = width;
   origCanvas.height = height;
-  const origCtx = origCanvas.getContext('2d')!;
+  const origCtx = origCanvas.getContext('2d');
+  if (!origCtx) {
+    return { avgIntensity: 0, maxIntensity: 0, suspiciousRegions: [] };
+  }
   origCtx.putImageData(imageData, 0, 0);
 
   // Re-compress as JPEG at quality 95
-  const blob = await new Promise<Blob>((resolve) => {
-    origCanvas.toBlob((b) => resolve(b!), 'image/jpeg', 0.95);
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    origCanvas.toBlob((b) => {
+      if (b) resolve(b);
+      else reject(new Error('Failed to create blob from canvas'));
+    }, 'image/jpeg', 0.95);
   });
 
   // Decode recompressed image
@@ -200,7 +208,10 @@ async function performELA(
   const reCanvas = document.createElement('canvas');
   reCanvas.width = width;
   reCanvas.height = height;
-  const reCtx = reCanvas.getContext('2d')!;
+  const reCtx = reCanvas.getContext('2d');
+  if (!reCtx) {
+    return { avgIntensity: 0, maxIntensity: 0, suspiciousRegions: [] };
+  }
   reCtx.drawImage(recompressedBitmap, 0, 0);
   const reData = reCtx.getImageData(0, 0, width, height);
 

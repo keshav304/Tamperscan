@@ -18,7 +18,10 @@ const STORES = {
 
 const MAX_CACHED_RESULTS = 20;
 
+let cachedDb: IDBDatabase | null = null;
+
 function openDB(): Promise<IDBDatabase> {
+  if (cachedDb) return Promise.resolve(cachedDb);
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
 
@@ -33,9 +36,20 @@ function openDB(): Promise<IDBDatabase> {
       }
     };
 
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      cachedDb = request.result;
+      cachedDb.onclose = () => { cachedDb = null; };
+      resolve(cachedDb);
+    };
     request.onerror = () => reject(request.error);
   });
+}
+
+export function closeDB(): void {
+  if (cachedDb) {
+    cachedDb.close();
+    cachedDb = null;
+  }
 }
 
 /** Store a model or library binary in the cache */
@@ -86,8 +100,9 @@ export async function cacheScanResult(result: CachedScanResult): Promise<void> {
     const db = await openDB();
 
     // Enforce LRU limit
-    const tx1 = db.transaction(STORES.results, 'readonly');
-    const index = tx1.objectStore(STORES.results).index('timestamp');
+    const tx = db.transaction(STORES.results, 'readwrite');
+    const store = tx.objectStore(STORES.results);
+    const index = store.index('timestamp');
     const allResults: CachedScanResult[] = [];
 
     await new Promise<void>((resolve, reject) => {
@@ -104,9 +119,6 @@ export async function cacheScanResult(result: CachedScanResult): Promise<void> {
       request.onerror = () => reject(request.error);
     });
 
-    const tx2 = db.transaction(STORES.results, 'readwrite');
-    const store = tx2.objectStore(STORES.results);
-
     // Remove oldest if over limit
     if (allResults.length >= MAX_CACHED_RESULTS) {
       allResults.sort((a, b) => a.timestamp - b.timestamp);
@@ -118,8 +130,8 @@ export async function cacheScanResult(result: CachedScanResult): Promise<void> {
 
     store.put(result);
     await new Promise<void>((resolve, reject) => {
-      tx2.oncomplete = () => resolve();
-      tx2.onerror = () => reject(tx2.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
     });
   } catch {
     // Cache failure is non-critical
