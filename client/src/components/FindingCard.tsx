@@ -30,7 +30,7 @@ export default function FindingCard({ finding }: FindingCardProps) {
           </p>
           {finding.whyItMatters && (
             <div className="mt-2 flex items-start gap-1.5 text-sm">
-              <span className="material-symbols-outlined text-amber-500 text-base mt-0.5 shrink-0">lightbulb</span>
+              <span className="material-symbols-outlined text-amber-500 text-base mt-0.5 shrink-0" aria-hidden="true">lightbulb</span>
               <p className="text-slate-700 dark:text-slate-300 italic">
                 {finding.whyItMatters}
               </p>
@@ -80,7 +80,7 @@ function EvidenceIcon({ type }: { type?: EvidenceItem['type'] }) {
   };
   const config = iconMap[type ?? 'detail'] ?? iconMap.detail!;
   return (
-    <span className={`material-symbols-outlined text-sm mt-0.5 shrink-0 ${config.color}`}>
+    <span className={`material-symbols-outlined text-sm mt-0.5 shrink-0 ${config.color}`} aria-hidden="true">
       {config.icon}
     </span>
   );

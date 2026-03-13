@@ -204,7 +204,8 @@ export class MLDetectionModule implements DetectionModule {
               pagesProcessed++;
 
               if (tamperProbability > 0.5) {
-                const pageNum = pageCanvas.dataset?.pageNum ? parseInt(pageCanvas.dataset.pageNum) : undefined;
+                const parsedPage = pageCanvas.dataset?.pageNum ? parseInt(pageCanvas.dataset.pageNum, 10) : NaN;
+                const pageNum = Number.isFinite(parsedPage) ? parsedPage : undefined;
                 findings.push({
                   severity: tamperProbability > 0.8 ? 'high' : 'medium',
                   title: `ML: suspicious content detected`,
