@@ -80,7 +80,9 @@ export default function ProcessingPage() {
   // Run pipeline
   useEffect(() => {
     if (!file || !capabilities || hasStarted.current) return;
-    if (status !== 'analyzing' && status !== 'detecting-capabilities') return;
+    // Read status from store snapshot to avoid depending on it reactively
+    const currentStatus = useAnalysisStore.getState().status;
+    if (currentStatus !== 'analyzing' && currentStatus !== 'detecting-capabilities') return;
 
     hasStarted.current = true;
     const initialSteps = initSteps();
@@ -228,9 +230,9 @@ export default function ProcessingPage() {
       }
     });
 
-    // Start analysis
-    store.startAnalysis();
-    store.updateProgress({ totalSteps: initialSteps.length });
+    // Start analysis (use snapshot to avoid reactive dependency on store)
+    useAnalysisStore.getState().startAnalysis();
+    useAnalysisStore.getState().updateProgress({ totalSteps: initialSteps.length });
 
     pipeline
       .execute(
@@ -283,12 +285,16 @@ export default function ProcessingPage() {
       });
 
     return () => {
+      // Reset so React StrictMode re-mount can restart the pipeline
+      hasStarted.current = false;
       if (pipelineRef.current) {
         pipelineRef.current.cancel();
+        pipelineRef.current = null;
       }
       eventBus.removeAllListeners();
     };
-  }, [file, capabilities, status, profile, initSteps, navigate, store]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file, capabilities, profile, initSteps, navigate]);
 
   const handleCancelRequest = useCallback(() => {
     setShowCancelConfirm(true);

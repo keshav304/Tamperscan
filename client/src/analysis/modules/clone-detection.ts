@@ -86,6 +86,12 @@ export class CloneDetectionModule implements DetectionModule {
             title: 'Duplicated image content detected',
             page: pageImage.page,
             userExplanation: `Identical image content was found in ${matches.length} different location(s) on page ${pageImage.page}. This can indicate that part of the document was copied and pasted to cover original content.`,
+            whyItMatters: 'Copy-pasting parts of a document image is a common tampering technique — for example, copying a blank area over text to hide it, or duplicating a signature.',
+            evidenceItems: [
+              { label: 'Matched regions', value: `${matches.length} pair(s) of identical content`, type: 'found' },
+              { label: 'Avg similarity', value: `${(matches.reduce((s, m) => s + m.similarity, 0) / matches.length * 100).toFixed(0)}%`, type: 'comparison' },
+              { label: 'Expected', value: 'No identical blocks at different locations', type: 'expected' },
+            ],
             technicalExplanation: `Clone detection: ${matches.length} matched block pair(s) found. Average similarity: ${(matches.reduce((s, m) => s + m.similarity, 0) / matches.length).toFixed(2)}.`,
           });
 

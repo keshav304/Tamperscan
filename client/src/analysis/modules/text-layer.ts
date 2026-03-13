@@ -87,6 +87,11 @@ export class TextLayerModule implements DetectionModule {
           severity: 'medium',
           title: 'Inconsistent text layers',
           userExplanation: `Some pages have embedded text while others are image-only (pages ${pagesWithoutText.map((p) => p.page).join(', ')} have no text). This can indicate that some pages were modified or replaced.`,
+          whyItMatters: 'In a normal document, all pages either have text or are all scanned images. A mix of both suggests some pages may have been swapped or flattened to hide edits.',
+          evidenceItems: [
+            { label: 'Pages with text', value: `${pagesWithText.length} page(s): ${pagesWithText.map(p => p.page).join(', ')}`, type: 'expected' },
+            { label: 'Pages without text', value: `${pagesWithoutText.length} page(s): ${pagesWithoutText.map(p => p.page).join(', ')}`, type: 'found' },
+          ],
           technicalExplanation: `${pagesWithText.length} pages have text layers, ${pagesWithoutText.length} pages are image-only. Image-only pages: ${pagesWithoutText.map((p) => p.page).join(', ')}.`,
         });
       } else if (pagesWithoutText.length === pageInfos.length && pageInfos.length > 0) {

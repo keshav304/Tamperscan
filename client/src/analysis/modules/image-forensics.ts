@@ -107,6 +107,13 @@ export class ImageForensicsModule implements DetectionModule {
             title: 'Image compression differences detected',
             page: pageImage.page,
             userExplanation: `Some areas of page ${pageImage.page} show image compression differences. This can happen if parts of the document were modified after the file was originally created.`,
+            whyItMatters: 'When part of a document image is edited and re-saved, the modified area gets compressed differently than the original. This leaves a visible "fingerprint" that our analysis can detect.',
+            evidenceItems: [
+              { label: 'Suspicious regions', value: `${elaResult.suspiciousRegions.length} area(s)`, type: 'found' },
+              { label: 'Max intensity', value: `${elaResult.maxIntensity.toFixed(1)}× above average`, type: 'warning' },
+              { label: 'Avg suspicious intensity', value: `${avgSuspicious.toFixed(1)}× page average`, type: 'comparison' },
+              { label: 'Normal range', value: 'Uniform compression (< 1.5×)', type: 'expected' },
+            ],
             technicalExplanation: `High error-level variance detected via ELA. ${elaResult.suspiciousRegions.length} suspicious region(s). Max intensity: ${elaResult.maxIntensity.toFixed(1)}× average. Average suspicious intensity: ${avgSuspicious.toFixed(1)}×.`,
           });
 

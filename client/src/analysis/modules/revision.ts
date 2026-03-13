@@ -50,6 +50,13 @@ export class RevisionDetectionModule implements DetectionModule {
             revisionCount > 3
               ? `This document was saved or modified ${revisionCount} times. An unusually high number of edits may warrant closer inspection.`
               : `This document was saved or modified ${revisionCount} times. That does not always mean tampering, but it indicates the document has been edited after it was first created.`,
+          whyItMatters: 'Each save/edit leaves a revision marker inside the PDF. Multiple revisions mean the document was opened and changed multiple times after it was originally created.',
+          evidenceItems: [
+            { label: 'Revisions found', value: `${revisionCount}`, type: 'found' },
+            { label: 'Normal for original', value: '1 revision', type: 'expected' },
+            { label: 'EOF markers', value: `${eofMarkers}`, type: 'detail' },
+            { label: 'Cross-ref tables', value: `${xrefCount}`, type: 'detail' },
+          ],
           technicalExplanation: `${eofMarkers} %%EOF markers detected. ${startxrefCount} startxref entries. ${xrefCount} xref sections. Indicating ${revisionCount} incremental update(s).`,
         });
       }
@@ -62,6 +69,11 @@ export class RevisionDetectionModule implements DetectionModule {
           title: 'Cross-reference table rebuilt',
           userExplanation:
             'The internal structure of this document was rebuilt, which can happen when documents are edited with certain tools.',
+          whyItMatters: 'Rebuilding the internal structure can be a way to clean up traces of previous edits, sometimes used to hide modification history.',
+          evidenceItems: [
+            { label: 'Xref tables found', value: `${xrefCount}`, type: 'found' },
+            { label: 'Normal count', value: '1', type: 'expected' },
+          ],
           technicalExplanation: `Cross-reference table rebuilt ${xrefCount} times. This indicates structural modifications to the PDF object graph.`,
         });
       }
@@ -75,6 +87,10 @@ export class RevisionDetectionModule implements DetectionModule {
           title: 'Multiple object streams detected',
           userExplanation:
             'Multiple object streams detected — may be normal in modern PDFs; not definitive evidence of revision-based tampering.',
+          evidenceItems: [
+            { label: 'Object streams', value: `${objStmCount}`, type: 'detail' },
+            { label: 'Across revisions', value: `${eofMarkers}`, type: 'detail' },
+          ],
           technicalExplanation: `${objStmCount} object stream references found across ${eofMarkers} revisions. Multiple object streams are common in modern PDF generators and do not necessarily indicate tampering.`,
         });
       }
