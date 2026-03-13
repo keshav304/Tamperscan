@@ -2,12 +2,10 @@
  * pdf.js wrapper with security configuration per §12.4, §12.5
  */
 import * as pdfjsLib from 'pdfjs-dist';
+import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
-// Configure pdf.js worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.mjs',
-  import.meta.url
-).toString();
+// Configure pdf.js worker — use Vite ?url import for reliable resolution
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
 
 export interface ParsedPDFInfo {
   pageCount: number;

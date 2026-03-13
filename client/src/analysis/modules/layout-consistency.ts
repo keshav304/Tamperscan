@@ -105,6 +105,11 @@ export class LayoutConsistencyModule implements DetectionModule {
             title: 'Margin deviation detected',
             page: pageNum,
             userExplanation: `Some text on page ${pageNum} has different margins than the rest of the page. This can indicate that text was added or changed.`,
+            whyItMatters: 'When someone adds or replaces text in a document, the new text often doesn\'t align perfectly with the original margins. Think of it like pasting a sticker slightly off-center.',
+            evidenceItems: [
+              { label: 'Issue', value: margins.technicalDetail.split('.')[0]!, type: 'found' },
+              { label: 'Expected', value: 'Consistent margins throughout page', type: 'expected' },
+            ],
             technicalExplanation: margins.technicalDetail,
           });
 
@@ -124,6 +129,11 @@ export class LayoutConsistencyModule implements DetectionModule {
             title: 'Line spacing inconsistency',
             page: pageNum,
             userExplanation: `Lines on page ${pageNum} have inconsistent spacing. Some lines are closer together or further apart than the document's normal spacing.`,
+            whyItMatters: 'Inserted or replaced text often has slightly different line spacing compared to the surrounding text — like squeezing an extra line into a paragraph.',
+            evidenceItems: [
+              { label: 'Issue', value: spacing.technicalDetail.split('.')[0]!, type: 'found' },
+              { label: 'Expected', value: 'Uniform line spacing throughout sections', type: 'expected' },
+            ],
             technicalExplanation: spacing.technicalDetail,
           });
         }
@@ -137,6 +147,11 @@ export class LayoutConsistencyModule implements DetectionModule {
             title: 'Font size inconsistency',
             page: pageNum,
             userExplanation: `Text on page ${pageNum} uses inconsistent font sizes within what appears to be the same section.`,
+            whyItMatters: 'Text that was added or replaced often has a slightly different size than the original text, even if it looks similar at first glance.',
+            evidenceItems: [
+              { label: 'Issue', value: fontSizeIssue.technicalDetail.split('.')[0]!, type: 'found' },
+              { label: 'Expected', value: 'Consistent font sizes within body text sections', type: 'expected' },
+            ],
             technicalExplanation: fontSizeIssue.technicalDetail,
           });
         }
@@ -150,6 +165,11 @@ export class LayoutConsistencyModule implements DetectionModule {
             title: 'Overlapping text detected',
             page: pageNum,
             userExplanation: `Text on page ${pageNum} overlaps with other content. This pattern is common when text is placed on top of existing content to conceal it.`,
+            whyItMatters: 'Overlapping text is a strong indication that new text was placed on top of the original text to change what the document shows — the original text is hidden underneath.',
+            evidenceItems: [
+              { label: 'Issue', value: overlapping.technicalDetail.split('.')[0]!, type: 'found' },
+              { label: 'Expected', value: 'No overlapping text regions', type: 'expected' },
+            ],
             technicalExplanation: overlapping.technicalDetail,
           });
 

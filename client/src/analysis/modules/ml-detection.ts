@@ -204,11 +204,18 @@ export class MLDetectionModule implements DetectionModule {
               pagesProcessed++;
 
               if (tamperProbability > 0.5) {
+                const pageNum = pageCanvas.dataset?.pageNum ? parseInt(pageCanvas.dataset.pageNum) : undefined;
                 findings.push({
                   severity: tamperProbability > 0.8 ? 'high' : 'medium',
                   title: `ML: suspicious content detected`,
-                  page: pageCanvas.dataset?.pageNum ? parseInt(pageCanvas.dataset.pageNum) : undefined,
+                  page: pageNum,
                   userExplanation: `The deep learning model detected patterns consistent with document tampering (${(tamperProbability * 100).toFixed(0)}% confidence).`,
+                  whyItMatters: 'Our AI model was trained on thousands of tampered documents and has learned to recognize visual patterns that indicate manipulation, even when they are invisible to the naked eye.',
+                  evidenceItems: [
+                    { label: 'Tampering confidence', value: `${(tamperProbability * 100).toFixed(0)}%`, type: 'found' },
+                    { label: 'Threshold', value: '50%', type: 'expected' },
+                    { label: 'Analysis engine', value: `CNN model (${backendName} backend)`, type: 'detail' },
+                  ],
                   technicalExplanation: `CNN output: ${tamperProbability.toFixed(4)}. Input: 224×224×3 normalized. Backend: ${backendName}.`,
                 });
               }

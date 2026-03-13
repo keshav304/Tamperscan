@@ -98,6 +98,13 @@ export class NoiseAnalysisModule implements DetectionModule {
             title: 'Image noise inconsistency detected',
             page: pageImage.page,
             userExplanation: `Some parts of page ${pageImage.page} have a different image quality than the rest. This can happen when content from another source is pasted into the document.`,
+            whyItMatters: 'Every image has a natural "noise" pattern. When part of an image is spliced in from a different source, it brings a different noise pattern — like a patch of different fabric on a shirt.',
+            evidenceItems: [
+              { label: 'Inconsistent regions', value: `${result.inconsistentRegions.length} area(s)`, type: 'found' },
+              { label: 'Max deviation', value: `${maxDeviation.toFixed(1)}× page average`, type: 'warning' },
+              { label: 'Page avg noise', value: `variance = ${result.avgVariance.toFixed(1)}`, type: 'detail' },
+              { label: 'Expected', value: 'Uniform noise variance across entire page', type: 'expected' },
+            ],
             technicalExplanation: `Noise variance inconsistency detected. ${result.inconsistentRegions.length} region(s) with anomalous noise. Max deviation: ${maxDeviation.toFixed(1)}× page average variance (σ²=${result.avgVariance.toFixed(1)}).`,
           });
 

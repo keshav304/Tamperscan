@@ -59,11 +59,19 @@ export interface AnalysisProgress {
   estimatedRemainingMs: number | null;
 }
 
+export interface EvidenceItem {
+  label: string;
+  value: string;
+  type?: 'expected' | 'found' | 'comparison' | 'detail' | 'warning';
+}
+
 export interface Finding {
   severity: 'info' | 'low' | 'medium' | 'high' | 'critical';
   title: string;
   userExplanation: string;
   technicalExplanation: string;
+  whyItMatters?: string;
+  evidenceItems?: EvidenceItem[];
   page?: number;
   region?: BoundingBox;
   evidence?: string;

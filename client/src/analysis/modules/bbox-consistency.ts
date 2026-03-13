@@ -156,6 +156,19 @@ export class BBoxConsistencyModule implements DetectionModule {
             userExplanation: isSelective
               ? `The position of some text on page ${pageNum} doesn't match where it actually appears. This pattern is consistent with someone covering original text and placing new text over it.`
               : `Text positions on page ${pageNum} show misalignment between the stored text and what's visible. This may indicate text overlay modifications.`,
+            whyItMatters: isSelective
+              ? 'This "whiteout and retype" pattern is one of the strongest signs of tampering — the original text position in the PDF data doesn\'t match where the visible text sits on the page.'
+              : 'When stored text coordinates don\'t match what\'s visible, it may mean the visible content was overlaid on top of the original.',
+            evidenceItems: [
+              { label: 'Misaligned items', value: `${pageMismatches.length} text item(s)`, type: 'found' },
+              { label: 'Avg position offset', value: `${avgOffset.toFixed(1)}px`, type: 'warning' },
+              { label: 'Threshold', value: `${offsetThreshold}px`, type: 'expected' },
+              ...pageMismatches.slice(0, 3).map(m => ({
+                label: `"${m.text}"` as string,
+                value: `offset ${m.offset.toFixed(1)}px (stored: ${m.pdfPosition.x.toFixed(0)},${m.pdfPosition.y.toFixed(0)} → visible: ${m.ocrPosition.x.toFixed(0)},${m.ocrPosition.y.toFixed(0)})` as string,
+                type: 'comparison' as const,
+              })),
+            ],
             technicalExplanation: `Text bounding box misalignment on page ${pageNum}. ${pageMismatches.length} misaligned item(s). Average offset: ${avgOffset.toFixed(1)}px. Threshold: ${offsetThreshold}px. ${isSelective ? 'Selective region misalignment — consistent with whiteout + retype pattern.' : ''}`,
           });
 

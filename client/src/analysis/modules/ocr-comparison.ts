@@ -14,7 +14,12 @@ import type {
   ModuleResult,
   Finding,
   OverlayData,
+  EvidenceItem,
 } from '../types';
+
+// Resolve the Tesseract worker script from node_modules so the browser
+// fetches it directly instead of attempting importScripts from the CDN.
+import tesseractWorkerUrl from 'tesseract.js/dist/worker.min.js?url';
 
 interface OCRWord {
   text: string;
@@ -147,8 +152,11 @@ export class OCRComparisonModule implements DetectionModule {
         };
       }
 
-      // Create Tesseract worker
-      const worker = await Tesseract.createWorker(this.language);
+      // Create Tesseract worker — use local worker script to avoid CDN failures
+      const worker = await Tesseract.createWorker(this.language, undefined, {
+        workerPath: tesseractWorkerUrl,
+        workerBlobURL: false,
+      });
 
       try {
         // Get embedded text from textlayer module results
@@ -225,6 +233,13 @@ export class OCRComparisonModule implements DetectionModule {
               title: 'Missing text layer',
               page: pageImage.page,
               userExplanation: `Page ${pageImage.page} has visible text but no embedded text layer. This may indicate that the text was added as an image overlay.`,
+              whyItMatters: 'A legitimate PDF normally contains searchable text. When text is only visible as an image, it could mean someone replaced the original content with a doctored image.',
+              evidenceItems: [
+                { label: 'Visible text (OCR)', value: ocrText.substring(0, 150) + (ocrText.length > 150 ? '…' : ''), type: 'found' },
+                { label: 'Embedded text', value: embeddedText.length > 0 ? embeddedText.substring(0, 150) : '(empty — no text stored in PDF)', type: 'expected' },
+                { label: 'OCR characters found', value: `${ocrText.length}`, type: 'detail' },
+                { label: 'Embedded characters', value: `${embeddedText.length}`, type: 'warning' },
+              ],
               technicalExplanation: `OCR detected ${ocrText.length} characters of text, but embedded text layer contains only ${embeddedText.length} characters. Missing text layer suggests image-based text overlay or flattened content.`,
             });
           } else if (similarity < 0.90 && embeddedText.length > 10) {
@@ -232,11 +247,33 @@ export class OCRComparisonModule implements DetectionModule {
             const severityLevel = similarity < 0.7 ? 'critical' : similarity < 0.85 ? 'high' : 'medium';
             score += severityLevel === 'critical' ? 0.5 : severityLevel === 'high' ? 0.35 : 0.2;
 
+            // Build evidence items showing mismatches
+            const evidenceItems: EvidenceItem[] = [
+              { label: 'Match score', value: `${(similarity * 100).toFixed(0)}% (${similarity < 0.7 ? 'very low' : similarity < 0.85 ? 'low' : 'below normal'})`, type: 'comparison' },
+              { label: 'Words that differ', value: `${mismatches.length} word-level mismatches`, type: 'warning' },
+            ];
+            // Show each mismatch as evidence
+            for (const mm of mismatches.slice(0, 5)) {
+              if (mm.embeddedWord && mm.ocrWord) {
+                evidenceItems.push({ label: 'Stored in PDF', value: `"${mm.embeddedWord}"`, type: 'expected' });
+                evidenceItems.push({ label: 'Visible on page', value: `"${mm.ocrWord}"`, type: 'found' });
+              } else if (mm.ocrWord && !mm.embeddedWord) {
+                evidenceItems.push({ label: 'Extra visible word', value: `"${mm.ocrWord}" (not in PDF text)`, type: 'found' });
+              } else if (mm.embeddedWord && !mm.ocrWord) {
+                evidenceItems.push({ label: 'Missing from view', value: `"${mm.embeddedWord}" (in PDF but not visible)`, type: 'warning' });
+              }
+            }
+            if (mismatches.length > 5) {
+              evidenceItems.push({ label: 'More mismatches', value: `+${mismatches.length - 5} additional differences not shown`, type: 'detail' });
+            }
+
             findings.push({
               severity: severityLevel,
               title: 'Possible text modification detected',
               page: pageImage.page,
-              userExplanation: `Some text on page ${pageImage.page} appears different from what is stored inside the PDF file. This may happen if someone edited the document visually.`,
+              userExplanation: `Some text on page ${pageImage.page} appears different from what is stored inside the PDF file. The words you see on the page don't match the words saved in the document's data.`,
+              whyItMatters: 'In a normal PDF, the text you see and the text stored internally are identical. When they differ, it suggests someone may have changed what the document shows without updating the underlying data — a common sign of tampering.',
+              evidenceItems,
               technicalExplanation: `OCR mismatch between rendered text and embedded text layer. Similarity score: ${similarity.toFixed(2)}. ${mismatches.length} word-level mismatches detected.`,
             });
 

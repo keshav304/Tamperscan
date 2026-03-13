@@ -12,7 +12,7 @@ import { getModuleLabel } from '../lib/module-labels';
 import { formatFileSize } from '../lib/file-validation';
 import { getInterpretationDescription } from '../analysis/scoring/explainer';
 import { downloadPDF, downloadJSON, type ReportData } from '../lib/report-generator';
-import AnalyticsOptIn from '../components/AnalyticsOptIn';
+// import AnalyticsOptIn from '../components/AnalyticsOptIn';
 import type { ModuleId, ModuleResult, OverlayData, ScoreInterpretation } from '../analysis/types';
 
 function capitalize(s: string): string {
@@ -35,7 +35,7 @@ export default function ReportDashboard() {
   } = useAnalysisStore();
 
   const [showTimeline, setShowTimeline] = useState(false);
-  const [showAnalytics, setShowAnalytics] = useState(false);
+  // const [showAnalytics, setShowAnalytics] = useState(false);
 
   // Compute derived data (hooks must run unconditionally)
   const score = tamperScore ?? {
@@ -298,7 +298,9 @@ export default function ReportDashboard() {
             Module Results
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[...moduleResults.entries()].map(([id, result]) => (
+            {[...moduleResults.entries()]
+              .filter(([, result]) => result.status !== 'skipped')
+              .map(([id, result]) => (
               <ModuleResultCard
                 key={id}
                 moduleId={id}
@@ -370,21 +372,7 @@ export default function ReportDashboard() {
           </Link>
         </div>
 
-        {/* Analytics Opt-In */}
-        <div className="flex justify-center">
-          <button
-            onClick={() => setShowAnalytics(!showAnalytics)}
-            className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 hover:text-primary transition-colors"
-          >
-            <span className="material-symbols-outlined text-sm">analytics</span>
-            {showAnalytics ? 'Hide analytics settings' : 'Help improve TamperScan'}
-          </button>
-        </div>
-        {showAnalytics && (
-          <div className="flex justify-center">
-            <AnalyticsOptIn onClose={() => setShowAnalytics(false)} />
-          </div>
-        )}
+        {/* Analytics Opt-In — hidden until backend is wired up */}
       </div>
     </div>
   );

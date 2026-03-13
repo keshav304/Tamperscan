@@ -148,6 +148,9 @@ export class AnalysisPipeline {
     });
 
     const buffer = await file.arrayBuffer();
+    // Keep a safe copy for modules that inspect raw bytes (e.g. revision).
+    // pdf.js may transfer/detach the original buffer via its worker.
+    const rawBytesCopy = buffer.slice(0);
     if (this.cancelled) throw new PipelineCancelledError();
 
     this.eventBus.emit('STEP_COMPLETED', {
@@ -247,7 +250,7 @@ export class AnalysisPipeline {
     // Build module input (structural — no rendered pages yet)
     const structuralInput: ModuleInput = {
       pdfDocument,
-      rawBytes: buffer,
+      rawBytes: rawBytesCopy,
       pageImages: [],
       ocrResults: [],
       metadata,
@@ -418,11 +421,19 @@ export class AnalysisPipeline {
           continue;
         }
 
-        // Build per-page input for modules
+        // Build per-page input for modules — extract ImageData for modules that need it
+        const ctx = canvas.getContext('2d');
+        const imageData = ctx
+          ? ctx.getImageData(0, 0, canvas.width, canvas.height)
+          : null;
+        const pageImage = imageData
+          ? { page: pageNum, imageData, width: canvas.width, height: canvas.height }
+          : null;
+
         const pageInput: ModuleInput = {
           pdfDocument,
-          rawBytes: buffer,
-          pageImages: [canvas],
+          rawBytes: rawBytesCopy,
+          pageImages: pageImage ? [pageImage] : [],
           ocrResults: [],
           renderedPages: [canvas],
           metadata,

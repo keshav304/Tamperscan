@@ -47,9 +47,6 @@ export default function ResultsPage() {
   const failedModules = [...moduleResults.values()].filter(
     (r) => r.status === 'failed'
   );
-  const skippedModules = [...moduleResults.values()].filter(
-    (r) => r.status === 'skipped'
-  );
 
   // Sort findings by severity
   const severityOrder = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
@@ -140,10 +137,8 @@ export default function ResultsPage() {
                 {scoreDetails.description}
               </h3>
               <p className="text-slate-500 text-sm leading-relaxed max-w-md">
-                {successModules.length} of {moduleResults.size} checks ran
+                {successModules.length} of {successModules.length + failedModules.length} checks ran
                 successfully.
-                {skippedModules.length > 0 &&
-                  ` ${skippedModules.length} skipped.`}
                 {failedModules.length > 0 &&
                   ` ${failedModules.length} failed.`}
               </p>
@@ -232,7 +227,9 @@ export default function ResultsPage() {
             Module Results
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[...moduleResults.entries()].map(([id, result]) => (
+            {[...moduleResults.entries()]
+              .filter(([, result]) => result.status !== 'skipped')
+              .map(([id, result]) => (
               <ModuleCard key={id} moduleId={id} result={result} />
             ))}
           </div>

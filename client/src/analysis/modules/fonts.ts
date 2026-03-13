@@ -90,6 +90,12 @@ export class FontAnomalyModule implements DetectionModule {
           severity: 'medium',
           title: 'Multiple font families detected',
           userExplanation: `This document uses ${fontFamilies.size} different font families. Using many different fonts can indicate that text was added from different sources.`,
+          whyItMatters: 'Most legitimate documents use 1–3 fonts. When you see many different fonts, it often means text was copied in from another document or added with a different tool.',
+          evidenceItems: [
+            { label: 'Font count', value: `${fontFamilies.size} different families`, type: 'warning' },
+            { label: 'Fonts found', value: [...fontFamilies].join(', '), type: 'found' },
+            { label: 'Normal range', value: '1–3 font families', type: 'expected' },
+          ],
           technicalExplanation: `${fontFamilies.size} distinct font families: ${[...fontFamilies].join(', ')}. Documents typically use 1-3 font families.`,
         });
       }
@@ -104,6 +110,11 @@ export class FontAnomalyModule implements DetectionModule {
           title: 'Non-embedded fonts detected',
           userExplanation:
             'Some fonts in this document are not embedded. This means the document may look different on other computers.',
+          whyItMatters: 'When editing a PDF, newly added text sometimes uses fonts that aren\'t embedded into the file. This can be a sign of post-creation modifications.',
+          evidenceItems: [
+            { label: 'Non-embedded fonts', value: fontNames.join(', '), type: 'found' },
+            { label: 'Occurrences', value: `${nonEmbedded.length} usage(s)`, type: 'detail' },
+          ],
           technicalExplanation: `${nonEmbedded.length} non-embedded font usage(s): ${fontNames.join(', ')}. These fonts rely on system availability.`,
         });
       }
@@ -118,6 +129,11 @@ export class FontAnomalyModule implements DetectionModule {
           title: 'Unusual font names detected',
           userExplanation:
             'Some fonts in this document have unusual or auto-generated names. This can happen when documents are modified with certain tools.',
+          whyItMatters: 'Auto-generated font names (random letters and numbers) often appear when text is modified with editing tools — the original font gets replaced with a new, system-generated one.',
+          evidenceItems: [
+            { label: 'Unusual fonts', value: names.join(', '), type: 'found' },
+            { label: 'Why suspicious', value: 'Names appear auto-generated or obfuscated', type: 'warning' },
+          ],
           technicalExplanation: `Unusual font name patterns detected: ${names.join(', ')}. These may be auto-generated subsets or obfuscated font names.`,
         });
       }
@@ -135,6 +151,12 @@ export class FontAnomalyModule implements DetectionModule {
             title: 'Font subset inconsistency',
             userExplanation:
               'Some pages use font subsets while others don\'t. This can indicate that pages were created or modified independently.',
+            whyItMatters: 'In a single document, all pages usually use fonts the same way. When only some pages use subsets, it suggests those pages come from a different source or were edited separately.',
+            evidenceItems: [
+              { label: 'Pages with subsets', value: `${subsetPages.size} of ${totalPages} pages`, type: 'comparison' },
+              { label: 'Subset fonts', value: [...new Set(subsetFonts.map((f) => f.name))].join(', '), type: 'found' },
+              { label: 'Subset pages', value: [...subsetPages].join(', '), type: 'detail' },
+            ],
             technicalExplanation: `Font subsets found on ${subsetPages.size} of ${totalPages} pages. Subset fonts: ${[...new Set(subsetFonts.map((f) => f.name))].join(', ')}.`,
           });
         }

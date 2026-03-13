@@ -82,6 +82,12 @@ export class VectorRasterModule implements DetectionModule {
             severity: 'high',
             title: 'Inconsistent page types',
             userExplanation: `Some pages in this document are stored as images instead of text (pages ${fullRasterPages.map((p) => p.page).join(', ')}). This is unusual in a document that also contains text-based pages.`,
+            whyItMatters: 'When some pages are images and others are text, it often means those image pages were converted to hide any editing traces — like printing and re-scanning specific pages.',
+            evidenceItems: [
+              { label: 'Image-only pages', value: fullRasterPages.map((p) => `Page ${p.page}`).join(', '), type: 'found' },
+              { label: 'Text-based pages', value: pages.filter(p => !p.isFullPageRaster).map(p => `Page ${p.page}`).join(', '), type: 'expected' },
+              { label: 'Expected', value: 'All pages should be the same type', type: 'expected' },
+            ],
             technicalExplanation: `${fullRasterPages.length} of ${pages.length} pages are full-page raster images with minimal vector content. Pages ${fullRasterPages.map((p) => p.page).join(', ')} have <3 vector ops each. Inconsistent page composition suggests selective flattening.`,
           });
         } else {
@@ -92,6 +98,11 @@ export class VectorRasterModule implements DetectionModule {
             title: 'Document appears to be scanned',
             userExplanation:
               'All pages in this document are stored as images. This is typical for scanned documents, but also occurs when documents are "flattened" to hide editing traces.',
+            whyItMatters: 'While scanned documents are common, "flattening" a PDF converts editable text into images, making it impossible to detect text-level changes.',
+            evidenceItems: [
+              { label: 'Page type', value: 'All pages are images (raster)', type: 'found' },
+              { label: 'Pages analyzed', value: `${pages.length}`, type: 'detail' },
+            ],
             technicalExplanation: `All ${pages.length} pages are full-page raster images. This is consistent with a scanned document or a fully flattened export.`,
           });
         }
@@ -107,6 +118,15 @@ export class VectorRasterModule implements DetectionModule {
           severity: 'medium',
           title: 'Mixed content detected',
           userExplanation: `Some pages contain both text and image overlays. This can happen when parts of a document are covered by images to hide or replace content.`,
+          whyItMatters: 'Placing an image on top of text is a common way to "cover up" original content. The text still exists underneath, but the image hides it from view.',
+          evidenceItems: [
+            { label: 'Affected pages', value: mixedPages.map((p) => `Page ${p.page}`).join(', '), type: 'found' },
+            ...mixedPages.slice(0, 3).map(p => ({
+              label: `Page ${p.page} ratio` as string,
+              value: `${p.vectorOps} text ops + ${p.rasterOps} image ops (${(p.ratio * 100).toFixed(0)}% text)` as string,
+              type: 'comparison' as const,
+            })),
+          ],
           technicalExplanation: `Pages ${mixedPages.map((p) => p.page).join(', ')} have significant raster operations (${mixedPages.map((p) => p.rasterOps).join(', ')} raster ops) mixed with vector text (${mixedPages.map((p) => p.vectorOps).join(', ')} vector ops). Vector/raster ratio: ${mixedPages.map((p) => p.ratio.toFixed(2)).join(', ')}.`,
         });
       }
