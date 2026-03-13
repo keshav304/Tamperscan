@@ -1,0 +1,7 @@
+# TamperScan — https://tamperscan.vercel.app
+User-agent: *
+Allow: /
+Disallow: /scan/processing
+Disallow: /scan/report
+
+Sitemap: https://tamperscan.vercel.app/sitemap.xml
